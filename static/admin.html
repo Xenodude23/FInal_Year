@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div id="auth-gate" class="fixed inset-0 bg-gray-900/90 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-xl shadow-lg w-full max-w-sm text-center">
+            <h2 class="text-xl font-bold mb-2" data-i18n="login_title">🔒 Admin Access</h2>
+            <input type="password" id="admin-pwd" placeholder="Password" class="w-full p-3 border rounded mb-3 outline-none">
+            <button onclick="verifyAdmin()" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition" data-i18n="btn_login">Login</button>
+            <p class="text-xs text-gray-400 mt-3">Hint: chennai2024</p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden max-w-6xl mx-auto p-4 md:p-6">
+        <header class="flex justify-between items-center mb-6 bg-white p-4 rounded-lg shadow-sm gap-3">
+            <h1 class="text-2xl font-bold text-gray-800" data-i18n="dash_title">📊 Services Dashboard</h1>
+            <div class="flex gap-2">
+                <button onclick="loadDashboardData()" class="px-3 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 text-sm">🔄 Refresh</button>
+                <button id="lang-toggle" class="px-3 py-1 bg-gray-200 rounded text-sm hover:bg-gray-300">EN / தமிழ்</button>
+            </div>
+        </header>
+
+        <div class="bg-white p-5 rounded-lg shadow-sm mb-6">
+            <h2 class="text-lg font-semibold mb-4 text-gray-700" data-i18n="click_stats">🖱️ Service Click Analytics</h2>
+            <div id="click-chart" class="space-y-4"></div>
+        </div>
+
+        <div class="bg-white p-5 rounded-lg shadow-sm">
+            <h2 class="text-lg font-semibold mb-4 text-gray-700" data-i18n="feedback_reports">📝 Recent Problem Reports</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-50 text-gray-600 text-sm">
+                        <tr><th class="p-3 border-b" data-i18n="th_service">Service</th><th class="p-3 border-b" data-i18n="th_issue">Issue</th><th class="p-3 border-b" data-i18n="th_comment">Comment</th><th class="p-3 border-b" data-i18n="th_date">Date</th></tr>
+                    </thead>
+                    <tbody id="feedback-table" class="text-sm"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const i18n = { en:{ login_title:"🔒 Admin Access", btn_login:"Login", dash_title:"📊 Services Dashboard", click_stats:"🖱️ Service Click Analytics", feedback_reports:"📝 Recent Problem Reports", th_service:"Service", th_issue:"Issue", th_comment:"Comment", th_date:"Date", no_data:"No reports yet.", refresh:"🔄 Refresh", lang:"EN / தமிழ்", err:"Failed to load data." }, ta:{ login_title:"🔒 நிர்வாக அணுகல்", btn_login:"உள்நுழைய", dash_title:"📊 சேவைகள் டாஷ்போர்டு", click_stats:"🖱️ கிளிக்கு புள்ளிவிவரங்கள்", feedback_reports:"📝 சமீபத்திய புகார்கள்", th_service:"சேவை", th_issue:"பிரச்சனை", th_comment:"கருத்து", th_date:"தேதி", no_data:"இன்னும் புகார்கள் இல்லை.", refresh:"🔄 புதுப்பி", lang:"தமிழ் / EN", err:"தரவு ஏற்ற தவறிவிட்டது." } };
+        let currentLang = 'en';
+        function applyLang(lang) { currentLang=lang; document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=i18n[lang][el.dataset.i18n]); document.getElementById('lang-toggle').textContent=i18n[lang].lang; }
+        document.getElementById('lang-toggle').addEventListener('click',()=>applyLang(currentLang==='en'?'ta':'en'));
+
+        function verifyAdmin() { if(document.getElementById('admin-pwd').value==='chennai2024'){ document.getElementById('auth-gate').classList.add('hidden'); document.getElementById('dashboard').classList.remove('hidden'); loadDashboardData(); } else alert('❌ Incorrect password.'); }
+
+        async function loadDashboardData() {
+            try {
+                const stats = await (await fetch('/api/admin/click-stats')).json();
+                const max = Math.max(...stats.map(s=>s.click_count),1);
+                document.getElementById('click-chart').innerHTML = stats.map(s=>`<div class="flex items-center gap-3"><div class="w-40 font-medium text-sm truncate">${s.service_name}</div><div class="flex-1 bg-gray-200 rounded-full h-4"><div class="bg-blue-500 h-full rounded-full" style="width:${(s.click_count/max)*100}%"></div></div><div class="w-10 text-right font-bold">${s.click_count}</div></div>`).join('');
+
+                const fb = await (await fetch('/api/admin/feedback-reports')).json();
+                const tbody = document.getElementById('feedback-table');
+                tbody.innerHTML = fb.length===0 ? `<tr><td colspan="4" class="p-4 text-center text-gray-500">${i18n[currentLang].no_data}</td></tr>` : fb.map(r=>`<tr class="hover:bg-gray-50 border-b"><td class="p-3 font-medium">${r.service_name}</td><td class="p-3"><span class="px-2 py-1 bg-red-100 text-red-700 rounded text-xs">${r.issue_type}</span></td><td class="p-3 max-w-xs truncate text-gray-600">${r.comment||'-'}</td><td class="p-3 text-gray-500">${r.created_at}</td></tr>`).join('');
+            } catch(e) { alert(i18n[currentLang].err); }
+        }
+        applyLang('en');
+    </script>
+</body>
+</html>

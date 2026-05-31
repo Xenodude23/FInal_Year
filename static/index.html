@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1d4ed8">
+    <meta name="description" content="Unified Chennai Government Services Directory & Feedback Portal">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
+    <title>Namma Chennai E-Sevai Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>.category-btn.active { background-color: #2563eb; color: white; border-color: #1d4ed8; }</style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+    <header class="bg-blue-700 text-white p-4 shadow-md sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold" data-i18n="site_title">🏛️ Namma Chennai E-Sevai Hub</h1>
+            <button id="lang-toggle" class="bg-white text-blue-700 px-3 py-1 rounded font-medium text-sm hover:bg-blue-50 transition" data-i18n="lang_toggle">EN / தமிழ்</button>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto p-4">
+        <div id="categories-container" class="flex flex-wrap gap-2 mb-6 justify-center"></div>
+        <div id="services-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <p class="text-gray-500 text-center col-span-full animate-pulse" data-i18n="loading">Loading services...</p>
+        </div>
+    </main>
+
+    <!-- Feedback Modal -->
+    <div id="feedback-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md transform transition-all">
+            <h2 class="text-xl font-bold mb-4 text-gray-800" data-i18n="modal_title">Report a Problem 📝</h2>
+            <form id="feedback-form" class="space-y-3">
+                <input type="hidden" id="modal-service-id">
+                <select id="issue-type" required class="w-full p-2 border rounded bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="Site Down" data-i18n="opt_site">🔌 Site Down / Not Loading</option>
+                    <option value="App Crashing" data-i18n="opt_app">📱 App Crashing / Slow</option>
+                    <option value="CSC Closed" data-i18n="opt_csc">🏢 Local CSC Closed</option>
+                    <option value="Confusing UI" data-i18n="opt_ui">❓ Confusing / Not User Friendly</option>
+                </select>
+                <textarea id="comment" data-i18n-placeholder="comment_ph" placeholder="Describe the issue (optional)..." class="w-full p-2 border rounded h-24 bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                <input type="tel" id="phone" data-i18n-placeholder="phone_ph" placeholder="Phone Number (Optional)" class="w-full p-2 border rounded bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                <div class="flex gap-2 pt-2">
+                    <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition" data-i18n="btn_submit">Submit Report</button>
+                    <button type="button" onclick="closeModal()" class="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 font-medium transition" data-i18n="btn_cancel">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // 🌐 TRANSLATION DICTIONARY
+        const i18n = {
+            en: { site_title:"🏛️ Namma Chennai E-Sevai Hub", lang_toggle:"EN / தமிழ்", loading:"Loading services...", no_services:"No services found in this category.", modal_title:"Report a Problem 📝", btn_submit:"Submit Report", btn_cancel:"Cancel", btn_open:"Open Service", btn_report:"Report Problem", success_msg:"✅ Problem reported successfully!", fail_msg:"❌ Failed to submit. Please try again.", opt_site:"🔌 Site Down / Not Loading", opt_app:"📱 App Crashing / Slow", opt_csc:"🏢 Local CSC Closed", opt_ui:"❓ Confusing / Not User Friendly", comment_ph:"Describe the issue (optional)...", phone_ph:"Phone Number (Optional)" },
+            ta: { site_title:"🏛️ நம்ம சென்னை இ-சேவை ஹப்", lang_toggle:"தமிழ் / EN", loading:"சேவைகள் ஏற்றப்படுகின்றன...", no_services:"இந்த வகையில் சேவைகள் இல்லை.", modal_title:"பிரச்சனையை புகாரளிக்க 📝", btn_submit:"சமர்ப்பிக்க", btn_cancel:"ரத்து செய்", btn_open:"சேவையை திறக்க", btn_report:"புகாரளிக்க", success_msg:"✅ வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!", fail_msg:"❌ தவறிவிட்டது. மீண்டும் முயற்சிக்கவும்.", opt_site:"🔌 இணையதளம் செயலிழந்துள்ளது", opt_app:"📱 ஆப் கிராஷ் / மெதுவாக உள்ளது", opt_csc:"🏢 உள்ளூர் CSC மூடப்பட்டுள்ளது", opt_ui:"❓ புரிந்துகொள்ள முடியவில்லை", comment_ph:"பிரச்சனையை விவரிக்கவும் (விருப்பம்)...", phone_ph:"தொலைபேசி எண் (விருப்பம்)" }
+        };
+        let currentLang = 'en';
+
+        function applyLanguage(lang) {
+            currentLang = lang;
+            document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = i18n[lang][el.dataset.i18n]);
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = i18n[lang][el.dataset.i18nPlaceholder]);
+            // Re-render dynamic buttons if any
+            document.querySelectorAll('.open-btn').forEach(btn => btn.textContent = i18n[lang].btn_open);
+            document.querySelectorAll('.report-btn').forEach(btn => btn.textContent = i18n[lang].btn_report);
+        }
+        document.getElementById('lang-toggle').addEventListener('click', () => applyLanguage(currentLang === 'en' ? 'ta' : 'en'));
+
+        let allServices = [];
+        async function fetchServices() {
+            try {
+                const res = await fetch('/api/services');
+                if(!res.ok) throw new Error('API Error');
+                allServices = await res.json();
+                renderCategories();
+                filterServices('All');
+            } catch(e) { document.getElementById('services-container').innerHTML = `<p class="text-red-500 col-span-full text-center">⚠️ ${i18n[currentLang].fail_msg}</p>`; }
+        }
+
+        function renderCategories() {
+            const uniqueCats = ['All', ...new Set(allServices.map(s => s.category))];
+            document.getElementById('categories-container').innerHTML = uniqueCats.map(cat =>
+                `<button onclick="filterServices('${cat}')" class="category-btn ${cat==='All'?'active':''} px-4 py-2 bg-white border border-blue-500 rounded-full text-blue-700 font-medium transition hover:bg-blue-50 shadow-sm">${cat}</button>`
+            ).join('');
+        }
+
+        function filterServices(category) {
+            document.querySelectorAll('.category-btn').forEach(btn => btn.classList.toggle('active', btn.innerText.trim() === category));
+            const filtered = category === 'All' ? allServices : allServices.filter(s => s.category === category);
+            const container = document.getElementById('services-container');
+            if (filtered.length === 0) { container.innerHTML = `<p class="text-gray-500 text-center col-span-full py-8">${i18n[currentLang].no_services}</p>`; return; }
+            container.innerHTML = filtered.map(s => `
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 hover:shadow-md transition">
+                    <h3 class="font-bold text-lg text-gray-800 mb-1">${s.name}</h3>
+                    <p class="text-sm text-gray-500 mb-4 leading-relaxed">${s.description}</p>
+                    <div class="flex gap-2">
+                        <a href="${s.official_url}" target="_blank" onclick="logClick(${s.id})" class="open-btn flex-1 bg-green-600 text-white text-center py-2 rounded-lg hover:bg-green-700 font-medium transition">${i18n[currentLang].btn_open}</a>
+                        <button onclick="openModal(${s.id})" class="report-btn flex-1 bg-red-500 text-white py-2 rounded-lg hover:bg-red-600 font-medium transition">${i18n[currentLang].btn_report}</button>
+                    </div>
+                </div>`).join('');
+        }
+
+        async function logClick(id) { try { await fetch('/api/click', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({service_id:id}) }); } catch(e){} }
+        function openModal(id) { document.getElementById('modal-service-id').value = id; document.getElementById('feedback-modal').classList.remove('hidden'); document.getElementById('feedback-modal').classList.add('flex'); }
+        function closeModal() { document.getElementById('feedback-modal').classList.add('hidden'); document.getElementById('feedback-modal').classList.remove('flex'); document.getElementById('feedback-form').reset(); }
+
+        document.getElementById('feedback-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = { service_id:parseInt(document.getElementById('modal-service-id').value), issue_type:document.getElementById('issue-type').value, comment:document.getElementById('comment').value, phone_number:document.getElementById('phone').value };
+            try {
+                const res = await fetch('/api/feedback', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) });
+                if(res.ok) { alert(i18n[currentLang].success_msg); closeModal(); }
+                else throw new Error();
+            } catch(e) { alert(i18n[currentLang].fail_msg); }
+        });
+
+        applyLanguage('en');
+        fetchServices();
+    </script>
+</body>
+</html>
