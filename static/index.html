@@ -5,16 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1d4ed8">
     <meta name="description" content="Unified Chennai Government Services Directory & Feedback Portal">
+    <link rel="manifest" href="/static/manifest.json">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
     <title>Namma Chennai E-Sevai Hub</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>.category-btn.active { background-color: #2563eb; color: white; border-color: #1d4ed8; }</style>
+    <style>
+        .category-btn.active { background-color: #2563eb; color: white; border-color: #1d4ed8; }
+        .offline-badge { position: fixed; top: 10px; right: 10px; background: #f59e0b; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; z-index: 100; display: none; }
+        .offline-badge.show { display: block; }
+    </style>
 </head>
 <body class="bg-gray-50 min-h-screen font-sans">
+    <div id="offline-badge" class="offline-badge">📴 Offline Mode</div>
+
     <header class="bg-blue-700 text-white p-4 shadow-md sticky top-0 z-40">
         <div class="max-w-5xl mx-auto flex justify-between items-center">
             <h1 class="text-xl font-bold" data-i18n="site_title">🏛️ Namma Chennai E-Sevai Hub</h1>
-            <button id="lang-toggle" class="bg-white text-blue-700 px-3 py-1 rounded font-medium text-sm hover:bg-blue-50 transition" data-i18n="lang_toggle">EN / தமிழ்</button>
+            <div class="flex items-center gap-2">
+                <button onclick="openTrackModal()" class="bg-white/20 hover:bg-white/30 px-3 py-1 rounded text-sm font-medium transition">🎫 Track Ticket</button>
+                <button onclick="openCSCModal()" class="bg-white/20 hover:bg-white/30 px-3 py-1 rounded text-sm font-medium transition">📍 Find CSC</button>
+                <button id="voice-btn" class="bg-white/20 hover:bg-white/30 p-2 rounded-full transition" title="Voice Navigation">🎤</button>
+                <button id="lang-toggle" class="bg-white text-blue-700 px-3 py-1 rounded font-medium text-sm hover:bg-blue-50 transition" data-i18n="lang_toggle">EN / தமிழ்</button>
+            </div>
         </div>
     </header>
 
@@ -25,9 +37,38 @@
         </div>
     </main>
 
+    <!-- Track Ticket Modal -->
+    <div id="track-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800">🎫 Track Your Ticket</h2>
+                <button onclick="closeTrackModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+            </div>
+            <form id="track-form" class="space-y-4">
+                <input type="text" id="track-input" placeholder="e.g., CHN-2024-8842" required class="w-full p-3 border rounded uppercase font-mono text-center tracking-wide focus:ring-2 focus:ring-blue-500 outline-none">
+                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition">Search</button>
+            </form>
+            <div id="track-result" class="mt-4 hidden p-3 bg-gray-50 rounded border text-sm space-y-1"></div>
+        </div>
+    </div>
+
+    <!-- CSC Locator Modal -->
+    <div id="csc-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md max-h-[80vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800">📍 Find Nearest CSC</h2>
+                <button onclick="closeCSCModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+            </div>
+            <div id="csc-loading" class="text-center py-4 hidden"><div class="animate-spin h-6 w-6 border-2 border-blue-500 border-t-transparent rounded-full mx-auto"></div><p class="mt-2 text-sm text-gray-500">Finding location...</p></div>
+            <div id="csc-list" class="space-y-3"></div>
+            <p id="csc-error" class="text-red-500 text-sm text-center hidden"></p>
+            <button onclick="getMyLocation()" class="w-full mt-4 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition">📍 Get My Location</button>
+        </div>
+    </div>
+
     <!-- Feedback Modal -->
     <div id="feedback-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 backdrop-blur-sm">
-        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md transform transition-all">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md">
             <h2 class="text-xl font-bold mb-4 text-gray-800" data-i18n="modal_title">Report a Problem 📝</h2>
             <form id="feedback-form" class="space-y-3">
                 <input type="hidden" id="modal-service-id">
@@ -37,84 +78,108 @@
                     <option value="CSC Closed" data-i18n="opt_csc">🏢 Local CSC Closed</option>
                     <option value="Confusing UI" data-i18n="opt_ui">❓ Confusing / Not User Friendly</option>
                 </select>
-                <textarea id="comment" data-i18n-placeholder="comment_ph" placeholder="Describe the issue (optional)..." class="w-full p-2 border rounded h-24 bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                <textarea id="comment" data-i18n-placeholder="comment_ph" placeholder="Describe the issue..." class="w-full p-2 border rounded h-24 bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
                 <input type="tel" id="phone" data-i18n-placeholder="phone_ph" placeholder="Phone Number (Optional)" class="w-full p-2 border rounded bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none">
                 <div class="flex gap-2 pt-2">
                     <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition" data-i18n="btn_submit">Submit Report</button>
                     <button type="button" onclick="closeModal()" class="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 font-medium transition" data-i18n="btn_cancel">Cancel</button>
                 </div>
+                <p id="offline-notice" class="text-xs text-orange-600 mt-2 hidden" data-i18n="offline_notice">💾 Saved locally. Will sync when online.</p>
             </form>
         </div>
     </div>
 
+    <div id="consent-banner" class="fixed bottom-0 left-0 right-0 bg-blue-900 text-white p-4 z-50 hidden">
+        <div class="max-w-5xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+            <p class="text-sm">🔒 We collect minimal data per DPDP Act 2023. <a href="#" class="underline hover:text-blue-200">Privacy Policy</a></p>
+            <button onclick="acceptConsent()" class="bg-white text-blue-900 px-4 py-1.5 rounded text-sm font-medium hover:bg-blue-50 transition">Accept & Continue</button>
+        </div>
+    </div>
+
     <script>
-        // 🌐 TRANSLATION DICTIONARY
         const i18n = {
-            en: { site_title:"🏛️ Namma Chennai E-Sevai Hub", lang_toggle:"EN / தமிழ்", loading:"Loading services...", no_services:"No services found in this category.", modal_title:"Report a Problem 📝", btn_submit:"Submit Report", btn_cancel:"Cancel", btn_open:"Open Service", btn_report:"Report Problem", success_msg:"✅ Problem reported successfully!", fail_msg:"❌ Failed to submit. Please try again.", opt_site:"🔌 Site Down / Not Loading", opt_app:"📱 App Crashing / Slow", opt_csc:"🏢 Local CSC Closed", opt_ui:"❓ Confusing / Not User Friendly", comment_ph:"Describe the issue (optional)...", phone_ph:"Phone Number (Optional)" },
-            ta: { site_title:"🏛️ நம்ம சென்னை இ-சேவை ஹப்", lang_toggle:"தமிழ் / EN", loading:"சேவைகள் ஏற்றப்படுகின்றன...", no_services:"இந்த வகையில் சேவைகள் இல்லை.", modal_title:"பிரச்சனையை புகாரளிக்க 📝", btn_submit:"சமர்ப்பிக்க", btn_cancel:"ரத்து செய்", btn_open:"சேவையை திறக்க", btn_report:"புகாரளிக்க", success_msg:"✅ வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!", fail_msg:"❌ தவறிவிட்டது. மீண்டும் முயற்சிக்கவும்.", opt_site:"🔌 இணையதளம் செயலிழந்துள்ளது", opt_app:"📱 ஆப் கிராஷ் / மெதுவாக உள்ளது", opt_csc:"🏢 உள்ளூர் CSC மூடப்பட்டுள்ளது", opt_ui:"❓ புரிந்துகொள்ள முடியவில்லை", comment_ph:"பிரச்சனையை விவரிக்கவும் (விருப்பம்)...", phone_ph:"தொலைபேசி எண் (விருப்பம்)" }
+            en: { site_title:"🏛️ Namma Chennai E-Sevai Hub", lang_toggle:"EN / தமிழ்", loading:"Loading services...", no_services:"No services found.", modal_title:"Report a Problem 📝", btn_submit:"Submit Report", btn_cancel:"Cancel", btn_open:"Open Service", btn_report:"Report Problem", success_msg:"✅ Ticket Created: ", offline_success:"💾 Saved locally. Will sync when online.", fail_msg:"❌ Failed to submit.", opt_site:"🔌 Site Down", opt_app:"📱 App Crashing", opt_csc:"🏢 CSC Closed", opt_ui:"❓ Confusing UI", comment_ph:"Describe issue...", phone_ph:"Phone (Optional)", offline_notice:"💾 Saved locally.", csc_error:"Location denied.", csc_none:"No CSC nearby." },
+            ta: { site_title:"🏛️ நம்ம சென்னை இ-சேவை ஹப்", lang_toggle:"தமிழ் / EN", loading:"ஏற்றுகிறது...", no_services:"சேவைகள் இல்லை.", modal_title:"புகார் 📝", btn_submit:"சமர்ப்பிக்க", btn_cancel:"ரத்து", btn_open:"திறக்க", btn_report:"புகார்", success_msg:"✅ டிக்கெட் உருவாக்கப்பட்டது: ", offline_success:"💾 சேமிக்கப்பட்டது.", fail_msg:"❌ தவறிவிட்டது.", opt_site:"🔌 செயலிழப்பு", opt_app:"📱 கிராஷ்", opt_csc:"🏢 மூடல்", opt_ui:"❓ குழப்பம்", comment_ph:"விவரிக்க...", phone_ph:"போன்", offline_notice:"💾 சேமிக்கப்பட்டது.", csc_error:"இடம் கிடைக்கவில்லை.", csc_none:"அருகில் இல்லை." }
         };
         let currentLang = 'en';
-
         function applyLanguage(lang) {
             currentLang = lang;
-            document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = i18n[lang][el.dataset.i18n]);
-            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = i18n[lang][el.dataset.i18nPlaceholder]);
-            // Re-render dynamic buttons if any
-            document.querySelectorAll('.open-btn').forEach(btn => btn.textContent = i18n[lang].btn_open);
-            document.querySelectorAll('.report-btn').forEach(btn => btn.textContent = i18n[lang].btn_report);
+            document.querySelectorAll('[data-i18n]').forEach(el => { if(i18n[lang][el.dataset.i18n]) el.textContent = i18n[lang][el.dataset.i18n]; });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { if(i18n[lang][el.dataset.i18nPlaceholder]) el.placeholder = i18n[lang][el.dataset.i18nPlaceholder]; });
+            document.querySelectorAll('.open-btn, .report-btn').forEach(b => b.textContent = i18n[lang][b.classList.contains('open-btn')?'btn_open':'btn_report']);
         }
-        document.getElementById('lang-toggle').addEventListener('click', () => applyLanguage(currentLang === 'en' ? 'ta' : 'en'));
+        document.getElementById('lang-toggle').addEventListener('click', () => applyLanguage(currentLang==='en'?'ta':'en'));
 
-        let allServices = [];
-        async function fetchServices() {
+        function updateOfflineUI() { document.getElementById('offline-badge').classList.toggle('show', !navigator.onLine); if(navigator.onLine) syncOfflineFeedback(); }
+        window.addEventListener('online', updateOfflineUI); window.addEventListener('offline', updateOfflineUI); updateOfflineUI();
+        function queueOfflineFeedback(d) { const q = JSON.parse(localStorage.getItem('feedback-queue')||'[]'); q.push({...d, queued_at: new Date().toISOString()}); localStorage.setItem('feedback-queue', JSON.stringify(q)); }
+        async function syncOfflineFeedback() {
+            const q = JSON.parse(localStorage.getItem('feedback-queue')||'[]'); if(!q.length) return;
+            const rem = []; for(const item of q) { try { const r = await fetch('/api/feedback', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(item)}); if(!r.ok) throw new Error(); } catch(e){ rem.push(item); } }
+            localStorage.setItem('feedback-queue', JSON.stringify(rem));
+            if(!rem.length) alert(currentLang==='ta'?'✅ அனைத்தும் அனுப்பப்பட்டது!':'✅ All synced!');
+        }
+
+        function initVoiceNav() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if(!SR){ document.getElementById('voice-btn').style.display='none'; return; }
+            const rec = new SR(); rec.lang = currentLang==='ta'?'ta-IN':'en-IN';
+            rec.onresult = (e) => { const t=e.results[0][0].transcript.toLowerCase(); if(t.includes('health')||t.includes('மருத்துவம்')) filterServices('🏥 Health'); if(t.includes('farm')||t.includes('விவசாயம்')) filterServices('🌾 Farming'); };
+            document.getElementById('voice-btn').onclick = () => { rec.start(); alert(currentLang==='ta'?'🎤 பேசவும்...':'🎤 Speak now...'); };
+        }
+
+        function checkConsent() { if(!localStorage.getItem('consent-given')) document.getElementById('consent-banner').classList.remove('hidden'); }
+        function acceptConsent() { localStorage.setItem('consent-given','true'); document.getElementById('consent-banner').classList.add('hidden'); }
+        checkConsent();
+
+        // 📍 CSC
+        const CHENNAI_CSCS = [ {name:"T. Nagar CSC", address:"14, Pondy Bazaar", lat:13.0418, lng:80.2341}, {name:"Adyar CSC", address:"45, 1st Main Rd", lat:13.0067, lng:80.2206}, {name:"Anna Nagar CSC", address:"2nd Ave West", lat:13.0850, lng:80.2101}, {name:"Velachery CSC", address:"Main Rd", lat:12.9830, lng:80.2180}, {name:"Ambattur CSC", address:"MT H Rd", lat:13.1143, lng:80.1553} ];
+        function haversine(l1,o1,l2,o2){const R=6371,dL=(l2-l1)*Math.PI/180,dO=(o2-o1)*Math.PI/180,a=Math.sin(dL/2)**2+Math.cos(l1*Math.PI/180)*Math.cos(l2*Math.PI/180)*Math.sin(dO/2)**2;return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));}
+        function openCSCModal(){ document.getElementById('csc-modal').classList.remove('hidden'); document.getElementById('csc-modal').classList.add('flex'); }
+        function closeCSCModal(){ document.getElementById('csc-modal').classList.add('hidden'); document.getElementById('csc-modal').classList.remove('flex'); document.getElementById('csc-list').innerHTML=''; }
+        function getMyLocation() {
+            if(!navigator.geolocation){ document.getElementById('csc-error').textContent=i18n[currentLang].csc_error; document.getElementById('csc-error').classList.remove('hidden'); return; }
+            document.getElementById('csc-loading').classList.remove('hidden'); document.getElementById('csc-list').innerHTML=''; document.getElementById('csc-error').classList.add('hidden');
+            navigator.geolocation.getCurrentPosition(pos => {
+                const {latitude, longitude}=pos.coords;
+                const sorted=CHENNAI_CSCS.map(c=>({...c, dist:haversine(latitude,longitude,c.lat,c.lng)})).sort((a,b)=>a.dist-b.dist);
+                document.getElementById('csc-loading').classList.add('hidden');
+                document.getElementById('csc-list').innerHTML=sorted.slice(0,3).map(c=>`<div class="p-3 bg-gray-50 rounded border"><h4 class="font-bold">${c.name}</h4><p class="text-sm text-gray-600">${c.address}</p><p class="text-xs text-blue-600 mt-1">🚶 ${c.dist.toFixed(1)} km</p></div>`).join('');
+            }, ()=>{ document.getElementById('csc-loading').classList.add('hidden'); document.getElementById('csc-error').textContent=i18n[currentLang].csc_error; document.getElementById('csc-error').classList.remove('hidden'); }, {enableHighAccuracy:true, timeout:10000});
+        }
+
+        // 🎫 Track Ticket
+        function openTrackModal(){ document.getElementById('track-modal').classList.remove('hidden'); document.getElementById('track-modal').classList.add('flex'); }
+        function closeTrackModal(){ document.getElementById('track-modal').classList.add('hidden'); document.getElementById('track-modal').classList.remove('flex'); document.getElementById('track-result').classList.add('hidden'); document.getElementById('track-form').reset(); }
+        document.getElementById('track-form').addEventListener('submit', async e => {
+            e.preventDefault(); const id = document.getElementById('track-input').value.trim().toUpperCase();
+            if(!id) return;
             try {
-                const res = await fetch('/api/services');
-                if(!res.ok) throw new Error('API Error');
-                allServices = await res.json();
-                renderCategories();
-                filterServices('All');
-            } catch(e) { document.getElementById('services-container').innerHTML = `<p class="text-red-500 col-span-full text-center">⚠️ ${i18n[currentLang].fail_msg}</p>`; }
-        }
-
-        function renderCategories() {
-            const uniqueCats = ['All', ...new Set(allServices.map(s => s.category))];
-            document.getElementById('categories-container').innerHTML = uniqueCats.map(cat =>
-                `<button onclick="filterServices('${cat}')" class="category-btn ${cat==='All'?'active':''} px-4 py-2 bg-white border border-blue-500 rounded-full text-blue-700 font-medium transition hover:bg-blue-50 shadow-sm">${cat}</button>`
-            ).join('');
-        }
-
-        function filterServices(category) {
-            document.querySelectorAll('.category-btn').forEach(btn => btn.classList.toggle('active', btn.innerText.trim() === category));
-            const filtered = category === 'All' ? allServices : allServices.filter(s => s.category === category);
-            const container = document.getElementById('services-container');
-            if (filtered.length === 0) { container.innerHTML = `<p class="text-gray-500 text-center col-span-full py-8">${i18n[currentLang].no_services}</p>`; return; }
-            container.innerHTML = filtered.map(s => `
-                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 hover:shadow-md transition">
-                    <h3 class="font-bold text-lg text-gray-800 mb-1">${s.name}</h3>
-                    <p class="text-sm text-gray-500 mb-4 leading-relaxed">${s.description}</p>
-                    <div class="flex gap-2">
-                        <a href="${s.official_url}" target="_blank" onclick="logClick(${s.id})" class="open-btn flex-1 bg-green-600 text-white text-center py-2 rounded-lg hover:bg-green-700 font-medium transition">${i18n[currentLang].btn_open}</a>
-                        <button onclick="openModal(${s.id})" class="report-btn flex-1 bg-red-500 text-white py-2 rounded-lg hover:bg-red-600 font-medium transition">${i18n[currentLang].btn_report}</button>
-                    </div>
-                </div>`).join('');
-        }
-
-        async function logClick(id) { try { await fetch('/api/click', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({service_id:id}) }); } catch(e){} }
-        function openModal(id) { document.getElementById('modal-service-id').value = id; document.getElementById('feedback-modal').classList.remove('hidden'); document.getElementById('feedback-modal').classList.add('flex'); }
-        function closeModal() { document.getElementById('feedback-modal').classList.add('hidden'); document.getElementById('feedback-modal').classList.remove('flex'); document.getElementById('feedback-form').reset(); }
-
-        document.getElementById('feedback-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const data = { service_id:parseInt(document.getElementById('modal-service-id').value), issue_type:document.getElementById('issue-type').value, comment:document.getElementById('comment').value, phone_number:document.getElementById('phone').value };
-            try {
-                const res = await fetch('/api/feedback', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) });
-                if(res.ok) { alert(i18n[currentLang].success_msg); closeModal(); }
-                else throw new Error();
-            } catch(e) { alert(i18n[currentLang].fail_msg); }
+                const res = await fetch(`/api/track-ticket/${id}`);
+                if(!res.ok) throw new Error('Not found');
+                const d = await res.json();
+                const r = document.getElementById('track-result');
+                r.classList.remove('hidden');
+                r.innerHTML = `<div class="font-mono font-bold text-blue-700">${d.ticket_id}</div><div>Status: <span class="px-2 py-0.5 rounded text-xs font-bold ${d.status==='Resolved'?'bg-green-100 text-green-700':d.status==='In Progress'?'bg-yellow-100 text-yellow-700':'bg-gray-100 text-gray-700'}">${d.status}</span></div><div class="text-gray-500 mt-1">${d.issue_type} • ${d.service_name}</div><div class="text-xs text-gray-400 mt-1">Created: ${d.created_at}</div>`;
+            } catch(e) { document.getElementById('track-result').classList.remove('hidden'); document.getElementById('track-result').innerHTML=`<div class="text-red-500 text-center">❌ Ticket not found. Check format: CHN-XXXX-####</div>`; }
         });
 
-        applyLanguage('en');
-        fetchServices();
+        // 🔄 Main
+        let allServices = [];
+        async function fetchServices() { try { const res = await fetch('/api/services'); if(!res.ok) throw new Error(); allServices = await res.json(); renderCategories(); filterServices('All'); } catch(e){ document.getElementById('services-container').innerHTML=`<p class="text-red-500 col-span-full text-center">⚠️ ${i18n[currentLang].fail_msg}</p>`; } }
+        function renderCategories() { document.getElementById('categories-container').innerHTML=['All',...new Set(allServices.map(s=>s.category))].map(c=>`<button onclick="filterServices('${c}')" class="category-btn ${c==='All'?'active':''} px-4 py-2 bg-white border border-blue-500 rounded-full text-blue-700 font-medium transition hover:bg-blue-50 shadow-sm">${c}</button>`).join(''); }
+        function filterServices(cat) { document.querySelectorAll('.category-btn').forEach(b=>b.classList.toggle('active', b.innerText.trim()===cat)); const f = cat==='All'?allServices:allServices.filter(s=>s.category===cat); const c=document.getElementById('services-container'); if(!f.length){ c.innerHTML=`<p class="text-gray-500 text-center col-span-full py-8">${i18n[currentLang].no_services}</p>`; return; } c.innerHTML=f.map(s=>`<div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 hover:shadow-md transition"><h3 class="font-bold text-lg text-gray-800 mb-1">${s.name}</h3><p class="text-sm text-gray-500 mb-4">${s.description}</p><div class="flex gap-2"><a href="${s.official_url}" target="_blank" onclick="logClick(${s.id})" class="open-btn flex-1 bg-green-600 text-white text-center py-2 rounded-lg hover:bg-green-700 font-medium transition">${i18n[currentLang].btn_open}</a><button onclick="openModal(${s.id})" class="report-btn flex-1 bg-red-500 text-white py-2 rounded-lg hover:bg-red-600 font-medium transition">${i18n[currentLang].btn_report}</button></div></div>`).join(''); }
+        async function logClick(id) { try { await fetch('/api/click',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:id})}); } catch(e){} }
+        function openModal(id){ document.getElementById('modal-service-id').value=id; document.getElementById('feedback-modal').classList.remove('hidden'); document.getElementById('feedback-modal').classList.add('flex'); document.getElementById('offline-notice').classList.add('hidden'); }
+        function closeModal(){ document.getElementById('feedback-modal').classList.add('hidden'); document.getElementById('feedback-modal').classList.remove('flex'); document.getElementById('feedback-form').reset(); }
+        document.getElementById('feedback-form').addEventListener('submit', async e => {
+            e.preventDefault(); const d={service_id:parseInt(document.getElementById('modal-service-id').value), issue_type:document.getElementById('issue-type').value, comment:document.getElementById('comment').value, phone_number:document.getElementById('phone').value};
+            if(!navigator.onLine){ queueOfflineFeedback(d); document.getElementById('offline-notice').classList.remove('hidden'); setTimeout(()=>{alert(i18n[currentLang].offline_success);closeModal();},300); return; }
+            try { const res = await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}); if(res.ok){ const r=await res.json(); alert(i18n[currentLang].success_msg+(r.ticket_id||'CHN-XXXX-XXXX')); closeModal(); } else throw new Error(); } catch(e){ alert(i18n[currentLang].fail_msg); }
+        });
+
+        if('serviceWorker' in navigator) window.addEventListener('load', ()=>navigator.serviceWorker.register('/static/sw.js').then(()=>console.log('✅ PWA')).catch(console.error));
+        applyLanguage('en'); initVoiceNav(); fetchServices();
     </script>
 </body>
 </html>

@@ -9,33 +9,42 @@
 <body class="bg-gray-100 min-h-screen">
     <div id="auth-gate" class="fixed inset-0 bg-gray-900/90 flex items-center justify-center z-50">
         <div class="bg-white p-6 rounded-xl shadow-lg w-full max-w-sm text-center">
-            <h2 class="text-xl font-bold mb-2" data-i18n="login_title">🔒 Admin Access</h2>
+            <h2 class="text-xl font-bold mb-2">🔒 Admin Access</h2>
             <input type="password" id="admin-pwd" placeholder="Password" class="w-full p-3 border rounded mb-3 outline-none">
-            <button onclick="verifyAdmin()" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition" data-i18n="btn_login">Login</button>
-            <p class="text-xs text-gray-400 mt-3">Hint: chennai2024</p>
+            <button onclick="secureLogin()" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition">Login</button>
+            <p id="login-error" class="text-red-500 text-sm mt-2 hidden"></p>
         </div>
     </div>
 
     <div id="dashboard" class="hidden max-w-6xl mx-auto p-4 md:p-6">
-        <header class="flex justify-between items-center mb-6 bg-white p-4 rounded-lg shadow-sm gap-3">
-            <h1 class="text-2xl font-bold text-gray-800" data-i18n="dash_title">📊 Services Dashboard</h1>
-            <div class="flex gap-2">
-                <button onclick="loadDashboardData()" class="px-3 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 text-sm">🔄 Refresh</button>
-                <button id="lang-toggle" class="px-3 py-1 bg-gray-200 rounded text-sm hover:bg-gray-300">EN / தமிழ்</button>
+        <header class="flex flex-col md:flex-row justify-between items-center mb-6 bg-white p-4 rounded-lg shadow-sm gap-3">
+            <h1 class="text-2xl font-bold text-gray-800">📊 Services Dashboard</h1>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="exportCSV('feedback')" class="px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-medium">📥 Feedback CSV</button>
+                <button onclick="exportCSV('clicks')" class="px-3 py-1.5 bg-purple-600 text-white rounded hover:bg-purple-700 text-sm font-medium">📥 Clicks CSV</button>
+                <button onclick="loadDashboardData()" class="px-3 py-1.5 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 text-sm">🔄 Refresh</button>
+                <button onclick="secureLogout()" class="px-3 py-1.5 bg-red-500 text-white rounded hover:bg-red-600 text-sm font-medium">🚪 Logout</button>
             </div>
         </header>
 
         <div class="bg-white p-5 rounded-lg shadow-sm mb-6">
-            <h2 class="text-lg font-semibold mb-4 text-gray-700" data-i18n="click_stats">🖱️ Service Click Analytics</h2>
+            <h2 class="text-lg font-semibold mb-4 text-gray-700">🖱️ Click Analytics</h2>
             <div id="click-chart" class="space-y-4"></div>
         </div>
 
         <div class="bg-white p-5 rounded-lg shadow-sm">
-            <h2 class="text-lg font-semibold mb-4 text-gray-700" data-i18n="feedback_reports">📝 Recent Problem Reports</h2>
+            <h2 class="text-lg font-semibold mb-4 text-gray-700">📝 Problem Reports & Ticket Management</h2>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead class="bg-gray-50 text-gray-600 text-sm">
-                        <tr><th class="p-3 border-b" data-i18n="th_service">Service</th><th class="p-3 border-b" data-i18n="th_issue">Issue</th><th class="p-3 border-b" data-i18n="th_comment">Comment</th><th class="p-3 border-b" data-i18n="th_date">Date</th></tr>
+                        <tr>
+                            <th class="p-3 border-b">Ticket ID</th>
+                            <th class="p-3 border-b">Service</th>
+                            <th class="p-3 border-b">Issue</th>
+                            <th class="p-3 border-b">Status</th>
+                            <th class="p-3 border-b">Date</th>
+                            <th class="p-3 border-b">Action</th>
+                        </tr>
                     </thead>
                     <tbody id="feedback-table" class="text-sm"></tbody>
                 </table>
@@ -44,25 +53,94 @@
     </div>
 
     <script>
-        const i18n = { en:{ login_title:"🔒 Admin Access", btn_login:"Login", dash_title:"📊 Services Dashboard", click_stats:"🖱️ Service Click Analytics", feedback_reports:"📝 Recent Problem Reports", th_service:"Service", th_issue:"Issue", th_comment:"Comment", th_date:"Date", no_data:"No reports yet.", refresh:"🔄 Refresh", lang:"EN / தமிழ்", err:"Failed to load data." }, ta:{ login_title:"🔒 நிர்வாக அணுகல்", btn_login:"உள்நுழைய", dash_title:"📊 சேவைகள் டாஷ்போர்டு", click_stats:"🖱️ கிளிக்கு புள்ளிவிவரங்கள்", feedback_reports:"📝 சமீபத்திய புகார்கள்", th_service:"சேவை", th_issue:"பிரச்சனை", th_comment:"கருத்து", th_date:"தேதி", no_data:"இன்னும் புகார்கள் இல்லை.", refresh:"🔄 புதுப்பி", lang:"தமிழ் / EN", err:"தரவு ஏற்ற தவறிவிட்டது." } };
-        let currentLang = 'en';
-        function applyLang(lang) { currentLang=lang; document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=i18n[lang][el.dataset.i18n]); document.getElementById('lang-toggle').textContent=i18n[lang].lang; }
-        document.getElementById('lang-toggle').addEventListener('click',()=>applyLang(currentLang==='en'?'ta':'en'));
+        async function checkAuth() {
+            try {
+                const res = await fetch('/api/admin/check-auth');
+                if(res.ok) {
+                    document.getElementById('auth-gate').classList.add('hidden');
+                    document.getElementById('dashboard').classList.remove('hidden');
+                    loadDashboardData();
+                } else {
+                    document.getElementById('auth-gate').classList.remove('hidden');
+                }
+            } catch(e) { document.getElementById('auth-gate').classList.remove('hidden'); }
+        }
 
-        function verifyAdmin() { if(document.getElementById('admin-pwd').value==='chennai2024'){ document.getElementById('auth-gate').classList.add('hidden'); document.getElementById('dashboard').classList.remove('hidden'); loadDashboardData(); } else alert('❌ Incorrect password.'); }
+        async function secureLogin() {
+            const pwd = document.getElementById('admin-pwd').value;
+            document.getElementById('login-error').classList.add('hidden');
+            try {
+                const res = await fetch('/api/admin/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({password: pwd})
+                });
+                if(res.ok) {
+                    checkAuth(); // Reload dashboard
+                } else {
+                    const data = await res.json();
+                    document.getElementById('login-error').textContent = data.detail || '❌ Login failed';
+                    document.getElementById('login-error').classList.remove('hidden');
+                }
+            } catch(e) { alert('❌ Network error'); }
+        }
+
+        async function secureLogout() {
+            await fetch('/api/admin/logout');
+            location.reload();
+        }
+
+        async function exportCSV(type) {
+            try {
+                const res = await fetch(`/api/admin/export/${type}`);
+                if(!res.ok) throw new Error();
+                const blob = await res.blob(); const url=URL.createObjectURL(blob);
+                const a=document.createElement('a'); a.href=url; a.download=type==='feedback'?'feedback_reports.csv':'click_logs.csv';
+                document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+            } catch(e) { alert('❌ Export failed'); }
+        }
 
         async function loadDashboardData() {
             try {
                 const stats = await (await fetch('/api/admin/click-stats')).json();
                 const max = Math.max(...stats.map(s=>s.click_count),1);
-                document.getElementById('click-chart').innerHTML = stats.map(s=>`<div class="flex items-center gap-3"><div class="w-40 font-medium text-sm truncate">${s.service_name}</div><div class="flex-1 bg-gray-200 rounded-full h-4"><div class="bg-blue-500 h-full rounded-full" style="width:${(s.click_count/max)*100}%"></div></div><div class="w-10 text-right font-bold">${s.click_count}</div></div>`).join('');
+                document.getElementById('click-chart').innerHTML = stats.map(s=>`<div class="flex items-center gap-3"><div class="w-32 font-medium text-sm truncate">${s.service_name}</div><div class="flex-1 bg-gray-200 rounded-full h-4"><div class="bg-blue-500 h-full rounded-full" style="width:${(s.click_count/max)*100}%"></div></div><div class="w-8 text-right font-bold">${s.click_count}</div></div>`).join('');
 
                 const fb = await (await fetch('/api/admin/feedback-reports')).json();
                 const tbody = document.getElementById('feedback-table');
-                tbody.innerHTML = fb.length===0 ? `<tr><td colspan="4" class="p-4 text-center text-gray-500">${i18n[currentLang].no_data}</td></tr>` : fb.map(r=>`<tr class="hover:bg-gray-50 border-b"><td class="p-3 font-medium">${r.service_name}</td><td class="p-3"><span class="px-2 py-1 bg-red-100 text-red-700 rounded text-xs">${r.issue_type}</span></td><td class="p-3 max-w-xs truncate text-gray-600">${r.comment||'-'}</td><td class="p-3 text-gray-500">${r.created_at}</td></tr>`).join('');
-            } catch(e) { alert(i18n[currentLang].err); }
+                if(fb.length===0) { tbody.innerHTML=`<tr><td colspan="6" class="p-4 text-center text-gray-500">No reports yet.</td></tr>`; return; }
+                tbody.innerHTML = fb.map(r=>{
+                    const statusColor = r.status==='Resolved'?'bg-green-100 text-green-700':r.status==='In Progress'?'bg-yellow-100 text-yellow-700':'bg-gray-100 text-gray-700';
+                    return `<tr class="hover:bg-gray-50 border-b">
+                        <td class="p-3 font-mono text-xs font-bold text-blue-700">${r.ticket_id||'N/A'}</td>
+                        <td class="p-3 font-medium truncate max-w-[150px]">${r.service_name}</td>
+                        <td class="p-3 text-xs">${r.issue_type}</td>
+                        <td class="p-3"><span class="px-2 py-1 rounded text-xs font-medium ${statusColor}">${r.status}</span></td>
+                        <td class="p-3 text-gray-500 text-xs">${r.created_at}</td>
+                        <td class="p-3">
+                            <select onchange="updateStatus('${r.ticket_id}', this.value)" class="text-xs border rounded p-1 bg-white cursor-pointer">
+                                <option value="Submitted" ${r.status==='Submitted'?'selected':''}>Submitted</option>
+                                <option value="In Progress" ${r.status==='In Progress'?'selected':''}>In Progress</option>
+                                <option value="Resolved" ${r.status==='Resolved'?'selected':''}>Resolved</option>
+                            </select>
+                        </td>
+                    </tr>`;
+                }).join('');
+            } catch(e) { alert('❌ Failed to load'); }
         }
-        applyLang('en');
+
+        async function updateStatus(ticketId, newStatus) {
+            try {
+                const res = await fetch('/api/admin/update-ticket', {
+                    method:'POST', headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({ticket_id: ticketId, new_status: newStatus})
+                });
+                if(res.ok) { loadDashboardData(); } else throw new Error();
+            } catch(e) { alert('❌ Update failed'); }
+        }
+
+        // Auto-check on load
+        checkAuth();
     </script>
 </body>
 </html>
